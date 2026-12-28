@@ -216,7 +216,13 @@ typedef NS_ENUM(NSInteger, JBErrorCode) {
         }
 
         if ([pplBypass load] != 0) {[pacBypass cleanup]; [kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedLoadingExploit userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"Failed to load PPL bypass: %s", dlerror()]}];};
-        if ([pplBypass run] != 0) {[pacBypass cleanup]; [kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:@"Failed to bypass PPL"}];}
+        if ([pplBypass run] != 0) {
+            // Restore IOSurface range lists before the kernel exploit goes
+            // away, or freeing a patched descriptor panics on app exit.
+            IOSurface_map_cleanup();
+            [pacBypass cleanup]; [kernelExploit cleanup];
+            return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:@"Failed to bypass PPL"}];
+        }
         // At this point we presume the PPL bypass gave us unrestricted phys write primitives
     }
     

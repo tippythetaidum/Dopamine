@@ -219,6 +219,36 @@ static void iosurf_log(const char *fmt, ...)
 	}
 }
 
+static int iosurf_write64(uint64_t addr, uint64_t val, const char *tag)
+{
+	int rc = kwrite64(addr, val);
+	usleep(2000);
+	uint64_t back = kread64(addr);
+	iosurf_log("[IOSURF] W %s addr=0x%llx val=0x%llx rc=%d back=0x%llx\n",
+		tag, addr, val, rc, back);
+	return rc;
+}
+
+static int iosurf_write32(uint64_t addr, uint32_t val, const char *tag)
+{
+	int rc = kwrite32(addr, val);
+	usleep(2000);
+	uint32_t back = kread32(addr);
+	iosurf_log("[IOSURF] W %s addr=0x%llx val=0x%x rc=%d back=0x%x\n",
+		tag, addr, val, rc, back);
+	return rc;
+}
+
+static int iosurf_write8(uint64_t addr, uint8_t val, const char *tag)
+{
+	int rc = kwrite8(addr, val);
+	usleep(2000);
+	uint8_t back = kread8(addr);
+	iosurf_log("[IOSURF] W %s addr=0x%llx val=0x%x rc=%d back=0x%x\n",
+		tag, addr, val, rc, back);
+	return rc;
+}
+
 static void iosurf_dump_state(const char *tag, uint64_t pa, uint64_t size, uint64_t surface, uint64_t desc, uint64_t ranges)
 {
 	iosurf_log("[IOSURF] %s pa=0x%llx size=0x%llx minSafe=%u surface=0x%llx desc=0x%llx ranges=0x%llx\n",
@@ -318,25 +348,25 @@ int IOSurface_map_withCacheMode(uint64_t pa, uint64_t size, void **uaddr, uint32
 		} else {
 			// Patch the descriptor's ranges array in place.
 			if (iosurf_is_kaddr(ranges)) {
-				kwrite64(ranges, pa);
-				kwrite64(ranges + 8, size);
+				iosurf_write64(ranges, pa, "ranges.pa");
+				iosurf_write64(ranges + 8, size, "ranges.size");
 			}
 			if (log) iosurf_log("[IOSURF] s%d inplace ranges=0x%llx\n", strategy, ranges);
 		}
 
-		IOMemoryDescriptor_set_size(desc, size);
+		iosurf_write64(desc + 0x50, size, "desc.size");
 		if (!minimal) {
-			kwrite64(desc + 0x70, 0);
-			kwrite64(desc + 0x18, 0);
-			kwrite64(desc + 0x90, 0);
-			IOMemoryDescriptor_set_wired(desc, true);
+			iosurf_write64(desc + 0x70, 0, "desc.70");
+			iosurf_write64(desc + 0x18, 0, "desc.18");
+			iosurf_write64(desc + 0x90, 0, "desc.90");
+			iosurf_write8(desc + 0x88, 1, "desc.wired");
 			uint32_t flags = IOMemoryDescriptor_get_flags(desc);
-			IOMemoryDescriptor_set_flags(desc, (flags & ~0x410) | 0x20);
-			IOMemoryDescriptor_set_memRef(desc, 0);
+			iosurf_write32(desc + 0x20, (flags & ~0x410) | 0x20, "desc.flags");
+			iosurf_write64(desc + 0x28, 0, "desc.memref");
 		}
 		if (clearCache) {
-			kwrite64(surface + 0x150, 0);
-			kwrite64(surface + 0x170, 0);
+			iosurf_write64(surface + 0x150, 0, "surf.150");
+			iosurf_write64(surface + 0x170, 0, "surf.170");
 		}
 
 		if (log) {
