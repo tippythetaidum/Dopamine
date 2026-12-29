@@ -30,6 +30,9 @@ struct kernel_primitives {
 	int (*physaccess_mapped)(uint64_t pa, uint64_t size, kernel_map_accessor accessorBlock);
 	uint64_t (*vtophys)(uint64_t ttep, uint64_t va);
 	uint64_t (*phystokv)(uint64_t pa);
+	// Replace an IOMemoryDescriptor ranges pointer with a kernel scratch
+	// range pair {pa,size}; returns 0 on success. Optional per exploit.
+	int (*kwrite_fake_ranges)(uint64_t address, uint64_t pa, uint64_t size);
 };
 
 extern struct kernel_primitives gPrimitives;
