@@ -321,11 +321,17 @@ static mach_port_t IOSurface_map_getSurfacePortSized(uint64_t size, uint32_t cac
 		return MACH_PORT_NULL;
 	}
 
+	// Keep the geometry byte count exactly equal to allocSize so
+	// IOSurfaceCreate accepts the requested surface size (120x120x4 did not
+	// fit in a 0x4000 allocation and made IOSurfaceCreate return NULL).
+	uint64_t width = 64;
+	uint64_t height = allocSize / (width * 4);
+	if (height == 0) height = 1;
 	uint64_t addrRanges[2] = {(uint64_t)userPage, allocSize};
 	NSData *rangesData = [NSData dataWithBytes:addrRanges length:sizeof(addrRanges)];
 	NSMutableDictionary *props = [@{
-		(__bridge NSString *)kIOSurfaceWidth : @120,
-		(__bridge NSString *)kIOSurfaceHeight : @120,
+		(__bridge NSString *)kIOSurfaceWidth : @(width),
+		(__bridge NSString *)kIOSurfaceHeight : @(height),
 		(__bridge NSString *)kIOSurfaceBytesPerElement : @4,
 		@"IOSurfaceAllocSize" : @(allocSize),
 		@"IOSurfaceAddressRanges" : rangesData,
@@ -334,6 +340,20 @@ static mach_port_t IOSurface_map_getSurfacePortSized(uint64_t size, uint32_t cac
 		props[(__bridge NSString *)kIOSurfaceCacheMode] = @(cacheMode);
 	}
 	IOSurfaceRef surfaceRef = IOSurfaceCreate((__bridge CFDictionaryRef)props);
+	BOOL usedAddressRanges = (surfaceRef != NULL);
+	if (!surfaceRef) {
+		iosurf_log("[IOSURF] IOSurfaceCreate with ranges size=0x%llx failed, retrying plain\n", allocSize);
+		NSMutableDictionary *plainProps = [@{
+			(__bridge NSString *)kIOSurfaceWidth : @(width),
+			(__bridge NSString *)kIOSurfaceHeight : @(height),
+			(__bridge NSString *)kIOSurfaceBytesPerElement : @4,
+			@"IOSurfaceAllocSize" : @(allocSize),
+		} mutableCopy];
+		if (cacheMode != 0) {
+			plainProps[(__bridge NSString *)kIOSurfaceCacheMode] = @(cacheMode);
+		}
+		surfaceRef = IOSurfaceCreate((__bridge CFDictionaryRef)plainProps);
+	}
 	if (!surfaceRef) {
 		iosurf_log("[IOSURF] IOSurfaceCreate size=0x%llx failed\n", allocSize);
 		return MACH_PORT_NULL;
@@ -341,7 +361,8 @@ static mach_port_t IOSurface_map_getSurfacePortSized(uint64_t size, uint32_t cac
 	mach_port_t port = IOSurfaceCreateMachPort(surfaceRef);
 	IOSurfaceDecrementUseCount(surfaceRef);
 	CFRelease(surfaceRef);
-	iosurf_log("[IOSURF] created port=0x%x alloc=0x%llx userPage=%p\n", port, allocSize, userPage);
+	iosurf_log("[IOSURF] created port=0x%x alloc=0x%llx geom=%llux%llu userPage=%p ranges=%d\n",
+		port, allocSize, width, height, userPage, usedAddressRanges);
 	return port;
 }
 
