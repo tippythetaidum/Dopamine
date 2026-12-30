@@ -170,6 +170,48 @@ with open(sys.argv[2], "wb") as f:
     plistlib.dump(info, f, fmt=plistlib.FMT_BINARY)
 PY
 
+echo "Compiling momentarius.framework from source"
+MOM_SRC_DIR="${BASEDIR}/Application/Dopamine/Exploits/momentarius"
+MOM_OBJ_DIR="${BUILD_DIR}/momentarius_obj"
+MOM_FW_DIR="${OUT_APP}/Frameworks/momentarius.framework"
+rm -rf "${MOM_FW_DIR}/_CodeSignature"
+rm -rf "${MOM_OBJ_DIR}"
+mkdir -p "${MOM_OBJ_DIR}"
+MOM_SOURCES=(
+    "momentarius.c"
+    "momentarius_a12.c"
+    "momentarius_a13.c"
+    "utils.c"
+)
+MOM_OBJECTS=()
+for src in "${MOM_SOURCES[@]}"; do
+    obj="${MOM_OBJ_DIR}/${src}.o"
+    echo "  CC momentarius/${src}"
+    clang -arch arm64 \
+        -isysroot "${TERMINUS_SDKROOT}" \
+        -miphoneos-version-min=15.0 \
+        -fblocks \
+        -O2 \
+        -I"${BASEDIR}/BaseBin/.include" \
+        -I"${MOM_SRC_DIR}" \
+        -c "${MOM_SRC_DIR}/${src}" -o "${obj}"
+    MOM_OBJECTS+=("${obj}")
+done
+echo "Linking momentarius.framework"
+clang -arch arm64 \
+    -isysroot "${TERMINUS_SDKROOT}" \
+    -miphoneos-version-min=15.0 \
+    -dynamiclib \
+    -fblocks \
+    -Wl,-install_name,@rpath/momentarius.framework/momentarius \
+    -L"${BASEDIR}/BaseBin/.build" \
+    -ljailbreak \
+    -framework IOKit \
+    -framework IOSurface \
+    "${MOM_OBJECTS[@]}" \
+    -o "${MOM_FW_DIR}/momentarius"
+install_name_tool -change "@loader_path/libjailbreak.dylib" "@executable_path/libjailbreak.dylib" "${MOM_FW_DIR}/momentarius"
+
 echo "Updating app bundle contents from current source build"
 cp -f "${BASEDIR}/BaseBin/basebin.tar" "${OUT_APP}/basebin.tar"
 cp -f "${BASEDIR}/BaseBin/basebin.tc" "${OUT_APP}/basebin.tc"
@@ -208,6 +250,7 @@ PY
 echo "Signing app and embedded framework"
 ldid -S"${BASEDIR}/Application/Dopamine/Dopamine.entitlements" "${OUT_APP}/Dopamine"
 ldid -S "${FRAMEWORK_DIR}/Terminus"
+ldid -S "${MOM_FW_DIR}/momentarius"
 ldid -S "${OUT_APP}/libjailbreak.dylib"
 ldid -S "${OUT_APP}/libchoma.dylib"
 ldid -S "${OUT_APP}/libxpf.dylib"
