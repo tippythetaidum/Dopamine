@@ -202,9 +202,6 @@ static int iosurf_debug_count = 0;
 static void iosurf_log(const char *fmt, ...)
 {
 	va_list ap;
-	va_start(ap, fmt);
-	vfprintf(stderr, fmt, ap);
-	va_end(ap);
 
 	static NSString *logPath = nil;
 	if (!logPath) {
